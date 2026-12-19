@@ -1,0 +1,131 @@
+openapi: 3.1.0
+info:
+  title: TRUSTLINE Data API (Amplify Gen 3, PostgREST-compatible)
+  version: 0.1.0
+  description: >
+    Contract for the Phase 2 cloud persistence layer. Amplify Gen 3 generates
+    a PostgREST-compatible Data API from the PostgreSQL schema in
+    migrations/001_trustline.sql; row-level security scopes every row to the
+    caller's organisation. Signed payloads are stored verbatim so evidence
+    can be exported and verified without server trust.
+servers:
+  - url: "{AMPLIFY_BACKEND_URL}"
+    variables:
+      AMPLIFY_BACKEND_URL:
+        default: https://example.amplifyapp.com
+security:
+  - bearerAuth: []
+paths:
+  /assets:
+    get:
+      summary: List assets in the caller's organisations
+      responses:
+        "200":
+          description: Assets visible under RLS
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Asset" }
+    post:
+      summary: Register a signed asset manifest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetInsert" }
+      responses:
+        "201": { description: Created }
+        "403": { description: RLS denied (not an organisation member) }
+  /provenance_events:
+    get:
+      summary: List provenance events (filter with PostgREST query syntax)
+      parameters:
+        - name: asset_id
+          in: query
+          schema: { type: string }
+          example: "eq.asset_0123abcd"
+      responses:
+        "200":
+          description: Events visible under RLS
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProvenanceEvent" }
+    post:
+      summary: Append a signed provenance event (append-only; no update/delete)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProvenanceEvent" }
+      responses:
+        "201": { description: Created }
+        "403": { description: RLS denied }
+  /checkpoints:
+    post:
+      summary: Store a signed Merkle checkpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Checkpoint" }
+      responses:
+        "201": { description: Created }
+        "403": { description: RLS denied }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Amplify Gen 3 managed-auth session token; publishable key sent as apikey header.
+  schemas:
+    AssetInsert:
+      type: object
+      required: [asset_id, organization_id, name, kind, media_type, size_bytes, sha256, manifest, manifest_signature, signer_key_id, registered_at]
+      properties:
+        asset_id: { type: string }
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [document, image, json, software, ai-output, other] }
+        media_type: { type: string }
+        size_bytes: { type: integer, minimum: 0 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        manifest: { type: object, description: Canonical-JSON manifest payload, stored verbatim }
+        manifest_signature: { type: string, description: base64url ECDSA P-256 signature }
+        signer_key_id: { type: string }
+        storage_key: { type: [string, "null"] }
+        registered_at: { type: string, format: date-time }
+    Asset:
+      allOf:
+        - $ref: "#/components/schemas/AssetInsert"
+        - type: object
+          properties:
+            created_by: { type: string }
+            created_at: { type: string, format: date-time }
+    ProvenanceEvent:
+      type: object
+      required: [asset_id, seq, event_type, detail, event_hash, payload, signature, signer_key_id, at]
+      properties:
+        asset_id: { type: string }
+        seq: { type: integer, minimum: 0 }
+        event_type: { type: string, enum: [registered, transferred, verified, exported, note] }
+        detail: { type: string }
+        prev_event_hash: { type: [string, "null"], pattern: "^[0-9a-f]{64}$" }
+        event_hash: { type: string, pattern: "^[0-9a-f]{64}$" }
+        payload: { type: object }
+        signature: { type: string }
+        signer_key_id: { type: string }
+        at: { type: string, format: date-time }
+    Checkpoint:
+      type: object
+      required: [asset_id, event_count, merkle_root, payload, signature, signer_key_id, at]
+      properties:
+        asset_id: { type: string }
+        event_count: { type: integer, minimum: 0 }
+        merkle_root: { type: string, pattern: "^[0-9a-f]{64}$" }
+        payload: { type: object }
+        signature: { type: string }
+        signer_key_id: { type: string }
+        at: { type: string, format: date-time }

@@ -1,0 +1,13 @@
+{
+  // AWS Amplify Gen 3 backend configuration.
+  // NOTE: `aws amplifygen3 local init --type fullstack` generates/owns this
+  // file and installs the client SDK. If init rewrites it, keep the auth
+  // block below intact: an auth block replaces Amplify's defaults, so
+  // email/password sign-in must be turned back on explicitly.
+  "backend": {
+    "auth": {
+      "appName": "TRUSTLINE",
+      "emailAndPassword": { "enabled": true }
+    }
+  }
+}
